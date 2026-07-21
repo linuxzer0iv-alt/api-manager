@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Gateway - Admin Panel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
+  <script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+  <style>
+    .modal-backdrop { background: rgba(0,0,0,0.5); }
+    .fade-in { animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    .tab-active { border-bottom: 2px solid #06b6d4; color: #06b6d4; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #1f2937; }
+    ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; }
+    /* Quill dark theme */
+    .ql-toolbar { background: #374151; border-color: #4b5563 !important; border-radius: 8px 8px 0 0; }
+    .ql-container { background: #1f2937; border-color: #4b5563 !important; border-radius: 0 0 8px 8px; min-height: 120px; }
+    .ql-editor { color: #e5e7eb; min-height: 120px; }
+    .ql-editor.ql-blank::before { color: #6b7280; font-style: normal; }
+    .ql-stroke { stroke: #9ca3af !important; }
+    .ql-fill { fill: #9ca3af !important; }
+    .ql-picker-label { color: #9ca3af !important; }
+    .ql-picker-options { background: #374151 !important; border-color: #4b5563 !important; }
+    .ql-active .ql-stroke { stroke: #06b6d4 !important; }
+  </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen font-sans antialiased">
+
+  <!-- ─── LOGIN SCREEN ─── -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center px-4">
+    <div class="bg-gray-800 rounded-2xl shadow-2xl border border-gray-700 p-8 w-full max-w-md fade-in">
+      <div class="text-center mb-6">
+        <div class="text-5xl mb-3">🛡️</div>
+        <h1 class="text-2xl font-bold text-white">API Gateway Admin</h1>
+        <p class="text-gray-400 text-sm mt-1">Login untuk mengelola sistem</p>
+      </div>
+      <form id="login-form">
+        <div class="mb-4">
+          <label class="block text-sm font-medium text-gray-300 mb-1">Username</label>
+          <input type="text" id="login-username" value="admin" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+        </div>
+        <div class="mb-6">
+          <label class="block text-sm font-medium text-gray-300 mb-1">Password</label>
+          <input type="password" id="login-password" placeholder="******" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+        </div>
+        <p id="login-error" class="text-red-400 text-sm mb-3 hidden"></p>
+        <button type="submit" class="w-full py-3 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg transition">🔐 Login</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ─── MAIN APP ─── -->
+  <div id="app-screen" class="hidden">
+    <!-- Top Nav -->
+    <nav class="bg-gray-800 border-b border-gray-700 px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl">🛡️</span>
+        <span class="font-bold text-white text-lg">API Gateway</span>
+        <span class="text-gray-500 text-sm">|</span>
+        <span id="nav-username" class="text-gray-400 text-sm"></span>
+      </div>
+      <button onclick="logout()" class="px-4 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition">🚪 Logout</button>
+    </nav>
+
+    <!-- Tabs -->
+    <div class="bg-gray-800 border-b border-gray-700 flex overflow-x-auto">
+      <button class="tab-btn px-6 py-3 text-gray-400 hover:text-white font-medium text-sm transition whitespace-nowrap" data-tab="users" onclick="switchTab('users')">👥 Users</button>
+      <button class="tab-btn px-6 py-3 text-gray-400 hover:text-white font-medium text-sm transition whitespace-nowrap" data-tab="endpoints" onclick="switchTab('endpoints')">🔧 Endpoints</button>
+      <button class="tab-btn px-6 py-3 text-gray-400 hover:text-white font-medium text-sm transition whitespace-nowrap" data-tab="settings" onclick="switchTab('settings')">⚙️ Settings</button>
+    </div>
+
+    <!-- Tab Content -->
+    <div class="max-w-7xl mx-auto px-4 py-6">
+
+      <!-- ═══ TAB: USERS (with inline Create) ═══ -->
+      <div id="tab-users" class="tab-content hidden">
+        <div class="bg-gray-800 rounded-xl border border-gray-700 p-6">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+            <h2 class="text-xl font-bold text-white">👥 API Users</h2>
+            <div class="flex gap-2">
+              <button onclick="showCreateUserModal()" class="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-sm transition">➕ Create User</button>
+              <button onclick="loadUsers()" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition">🔄</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-lg border border-gray-700">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-700 text-gray-300 uppercase text-xs tracking-wider">
+                <tr>
+                  <th class="px-4 py-3 text-left">ID</th>
+                  <th class="px-4 py-3 text-left">Username</th>
+                  <th class="px-4 py-3 text-left">API Key</th>
+                  <th class="px-4 py-3 text-left">Expired</th>
+                  <th class="px-4 py-3 text-center">Endpoints</th>
+                  <th class="px-4 py-3 text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="u-table-body" class="divide-y divide-gray-700"></tbody>
+            </table>
+          </div>
+          <p id="u-empty" class="text-gray-500 text-center py-6 hidden">Belum ada user.</p>
+        </div>
+
+        <!-- Create User Modal -->
+        <div id="cu-modal" class="fixed inset-0 flex items-center justify-center z-50 hidden">
+          <div class="modal-backdrop absolute inset-0" onclick="closeCuModal()"></div>
+          <div class="bg-gray-800 rounded-2xl shadow-2xl border border-gray-600 p-6 relative z-10 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto fade-in">
+            <div class="flex justify-between items-center mb-4">
+              <h3 class="text-xl font-bold text-white">➕ Create User</h3>
+              <button onclick="closeCuModal()" class="text-gray-400 hover:text-white text-xl">&times;</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+              <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1">Username</label>
+                <input type="text" id="cu-username" placeholder="cth: mitra-a" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1">Expiration Date</label>
+                <input type="date" id="cu-expired" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 [color-scheme:dark]">
+              </div>
+            </div>
+            <h4 class="text-base font-semibold text-white mb-3">Endpoint Permissions</h4>
+            <div class="overflow-x-auto rounded-lg border border-gray-700 mb-4">
+              <table class="w-full text-sm">
+                <thead class="bg-gray-700 text-gray-300 uppercase text-xs tracking-wider">
+                  <tr>
+                    <th class="px-4 py-3 text-left w-10"><input type="checkbox" id="cu-select-all" class="rounded bg-gray-600 border-gray-500 text-cyan-500 focus:ring-cyan-500"></th>
+                    <th class="px-4 py-3 text-left">Endpoint</th>
+                    <th class="px-4 py-3 text-left hidden md:table-cell">Path</th>
+                    <th class="px-4 py-3 text-center w-28">Quota</th>
+                    <th class="px-4 py-3 text-center w-28">Reset</th>
+                  </tr>
+                </thead>
+                <tbody id="cu-endpoint-body" class="divide-y divide-gray-700"></tbody>
+              </table>
+            </div>
+            <button id="cu-btn-submit" class="px-8 py-3 bg-cyan-600 hover:bg-cyan-500 disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition">🚀 Create User</button>
+            <p id="cu-error" class="text-red-400 text-sm mt-2 hidden"></p>
+          </div>
+        </div>
+
+        <!-- API Key Modal (after create) -->
+        <div id="cu-apikey-modal" class="fixed inset-0 flex items-center justify-center z-50 hidden">
+          <div class="modal-backdrop absolute inset-0" onclick="closeCuApiKeyModal()"></div>
+          <div class="bg-gray-800 rounded-2xl shadow-2xl border border-gray-600 p-6 relative z-10 max-w-lg w-full mx-4 fade-in">
+            <div class="text-center">
+              <div class="text-4xl mb-3">✅</div>
+              <h3 class="text-xl font-bold text-white mb-2">User Created!</h3>
+              <p class="text-gray-400 text-sm mb-4">Copy API Key ini. <strong>Tidak bisa dilihat lagi.</strong></p>
+              <div class="bg-gray-900 rounded-lg p-3 mb-4 border border-gray-600">
+                <code id="cu-apikey-display" class="text-cyan-300 text-sm break-all select-all"></code>
+              </div>
+              <button onclick="copyCuApiKey()" class="px-6 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg font-medium transition mr-2">📋 Copy</button>
+              <button onclick="closeCuApiKeyModal()" class="px-6 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg font-medium transition">Close</button>
+              <p id="cu-copy-fb" class="text-green-400 text-xs mt-2 hidden">✓ Copied!</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Edit User Modal -->
+        <div id="u-modal" class="fixed inset-0 flex items-center justify-center z-50 hidden">
+          <div class="modal-backdrop absolute inset-0" onclick="closeUModal()"></div>
+          <div class="bg-gray-800 rounded-2xl shadow-2xl border border-gray-600 p-6 relative z-10 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto fade-in">
+            <div class="flex justify-between items-center mb-4">
+              <h3 class="text-xl font-bold text-white">Edit User</h3>
+              <button onclick="closeUModal()" class="text-gray-400 hover:text-white text-xl">&times;</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1">Username</label>
+                <input type="text" id="u-edit-username" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1">Expired At</label>
+                <input type="date" id="u-edit-expired" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 [color-scheme:dark]">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1">API Key <span class="text-gray-500">(read-only)</span></label>
+                <code id="u-edit-apikey" class="block w-full bg-gray-900 border border-gray-600 rounded-lg px-4 py-2.5 text-cyan-300 text-xs break-all select-all cursor-text"></code>
+              </div>
+            </div>
+            <div class="mb-3 flex gap-2 flex-wrap">
+              <button onclick="saveUEdit()" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-sm transition">💾 Save</button>
+              <button onclick="regenerateKey()" class="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded-lg text-sm transition">🔑 Regenerate Key</button>
+              <button onclick="deleteU()" class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-sm transition">🗑️ Delete</button>
+            </div>
+            <p id="u-edit-fb" class="text-sm mb-3 hidden"></p>
+            <hr class="border-gray-700 my-4">
+            <h4 class="text-lg font-semibold text-white mb-3">Endpoint Configs</h4>
+            <div id="u-config-list" class="space-y-2"></div>
+            <div class="flex gap-2 mt-3">
+              <button onclick="showAddConfigForm()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition">+ Add Config</button>
+            </div>
+            <!-- Add Config Form -->
+            <div id="u-add-config-form" class="hidden mt-3 p-3 bg-gray-900 rounded-lg border border-gray-700">
+              <div class="flex flex-wrap gap-2 items-end">
+                <select id="u-ac-endpoint" class="bg-gray-700 border border-gray-600 rounded px-3 py-1.5 text-white text-sm"></select>
+                <input type="number" id="u-ac-quota" placeholder="Quota" value="100" min="1" class="w-20 bg-gray-700 border border-gray-600 rounded px-2 py-1.5 text-white text-sm">
+                <select id="u-ac-reset" class="bg-gray-700 border border-gray-600 rounded px-2 py-1.5 text-white text-sm">
+                  <option value="daily">Daily</option>
+                  <option value="fixed">Fixed</option>
+                </select>
+                <button onclick="addConfig()" class="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-sm transition">Add</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ TAB: ENDPOINTS ═══ -->
+      <div id="tab-endpoints" class="tab-content hidden">
+        <div class="bg-gray-800 rounded-xl border border-gray-700 p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xl font-bold text-white">🔧 Manage Endpoints</h2>
+            <button onclick="showAddEndpoint()" class="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-sm transition">+ New Endpoint</button>
+          </div>
+          <div class="overflow-x-auto rounded-lg border border-gray-700">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-700 text-gray-300 uppercase text-xs tracking-wider">
+                <tr>
+                  <th class="px-4 py-3 text-left">ID</th>
+                  <th class="px-4 py-3 text-left">Name</th>
+                  <!--<th class="px-4 py-3 text-left">Target URL</th>-->
+                  <th class="px-4 py-3 text-left">Path</th>
+                  <th class="px-4 py-3 text-left">Description</th>
+                  <th class="px-4 py-3 text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="e-table-body" class="divide-y divide-gray-700"></tbody>
+            </table>
+          </div>
+          <p id="e-empty" class="text-gray-500 text-center py-6 hidden">Belum ada endpoint.</p>
+        </div>
+
+        <!-- Endpoint Edit/Create Modal -->
+        <div id="e-modal" class="fixed inset-0 flex items-center justify-center z-50 hidden">
+          <div class="modal-backdrop absolute inset-0" onclick="closeEModal()"></div>
+          <div class="bg-gray-800 rounded-2xl shadow-2xl border border-gray-600 p-6 relative z-10 max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto fade-in">
+            <h3 id="e-modal-title" class="text-xl font-bold text-white mb-4">✏️ Edit Endpoint</h3>
+            <div class="space-y-3">
+              <div>
+                <label class="block text-sm text-gray-300 mb-1">Nama Endpoint</label>
+                <input type="text" id="e-edit-name" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white">
+              </div>
+              <div>
+                <label class="block text-sm text-gray-300 mb-1">Target URL</label>
+                <input type="text" id="e-edit-base" placeholder="https://..." class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white">
+              </div>
+              <div>
+                <label class="block text-sm text-gray-300 mb-1">Endpoint Path</label>
+                <input type="text" id="e-edit-path" placeholder="/api/something" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-white">
+              </div>
+              <div>
+                <label class="block text-sm text-gray-300 mb-1">Deskripsi</label>
+                <input type="hidden" id="e-edit-desc">
+                <div id="e-desc-editor"></div>
+              </div>
+            </div>
+            <div class="flex gap-2 mt-5">
+              <button onclick="saveEEdit()" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg transition">💾 Save</button>
+              <button id="e-delete-btn" onclick="deleteEEdit()" class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg transition hidden">🗑️ Delete</button>
+              <button onclick="closeEModal()" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
+            </div>
+            <p id="e-edit-fb" class="text-sm mt-2 hidden"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ TAB: SETTINGS ═══ -->
+      <div id="tab-settings" class="tab-content hidden">
+        <div class="bg-gray-800 rounded-xl border border-gray-700 p-6 max-w-md">
+          <h2 class="text-xl font-bold text-white mb-4">⚙️ Change Password</h2>
+          <div class="space-y-3">
+            <div><input type="password" id="s-cur-pw" placeholder="Current password" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2.5 text-white"></div>
+            <div><input type="password" id="s-new-pw" placeholder="New password" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2.5 text-white"></div>
+            <button onclick="changePassword()" class="px-6 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg transition">🔑 Change Password</button>
+            <p id="s-fb" class="text-sm hidden"></p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ─── TOAST ─── -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-5 py-3 rounded-lg shadow-xl text-sm font-medium fade-in"></div>
+
+  <script>
+    // ── State ────────────────────────────────────────────────────────────────
+    let AUTH_TOKEN = localStorage.getItem('admin_token') || '';
+    let endpoints = [];
+    let editingUserId = null;
+    let editingEndpointId = null;
+    let quillEditor = null;
+
+    // ── HTTP helpers ─────────────────────────────────────────────────────────
+    async function api(method, url, body) {
+      const opts = { method, headers: { 'Content-Type': 'application/json' } };
+      if (AUTH_TOKEN) opts.headers['Authorization'] = 'Bearer ' + AUTH_TOKEN;
+      if (body) opts.body = JSON.stringify(body);
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok && !data.success) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    function toast(msg, ok = true) {
+      const el = document.getElementById('toast');
+      el.textContent = (ok ? '✅ ' : '❌ ') + msg;
+      el.className = 'fixed bottom-4 right-4 z-50 px-5 py-3 rounded-lg shadow-xl text-sm font-medium fade-in ' + (ok ? 'bg-green-700 text-white' : 'bg-red-700 text-white');
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    // ── Login ────────────────────────────────────────────────────────────────
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('login-error');
+      errEl.classList.add('hidden');
+      try {
+        const data = await api('POST', '/admin/login', {
+          username: document.getElementById('login-username').value,
+          password: document.getElementById('login-password').value
+        });
+        AUTH_TOKEN = data.token;
+        localStorage.setItem('admin_token', data.token);
+        showApp(data.username);
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    async function logout() {
+      try { await api('POST', '/admin/logout'); } catch(e) {}
+      localStorage.removeItem('admin_token');
+      AUTH_TOKEN = '';
+      document.getElementById('app-screen').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+    }
+
+    // ── Auth check on load ──────────────────────────────────────────────────
+    (async function() {
+      if (!AUTH_TOKEN) return;
+      try {
+        const data = await api('GET', '/admin/check');
+        showApp(data.username);
+      } catch(e) {
+        localStorage.removeItem('admin_token');
+        AUTH_TOKEN = '';
+      }
+    })();
+
+    function showApp(username) {
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+      document.getElementById('nav-username').textContent = username;
+      switchTab('users');
+      loadEndpoints();
+    }
+
+    // ── Tabs ─────────────────────────────────────────────────────────────────
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('tab-active', 'text-cyan-400'));
+      document.getElementById('tab-' + tab).classList.remove('hidden');
+      document.querySelector(`.tab-btn[data-tab="${tab}"]`).classList.add('tab-active', 'text-cyan-400');
+
+      if (tab === 'users') { loadEndpoints(); loadUsers(); }
+      if (tab === 'endpoints') loadEndpointsList();
+    }
+
+    // ── Load endpoints (for checkboxes) ──────────────────────────────────────
+    async function loadEndpoints() {
+      try {
+        endpoints = await api('GET', '/admin/endpoints');
+        const tbody = document.getElementById('cu-endpoint-body');
+        tbody.innerHTML = endpoints.map(ep => `
+          <tr data-id="${ep.id}">
+            <td class="px-4 py-3"><input type="checkbox" class="cu-checkbox rounded bg-gray-600 border-gray-500 text-cyan-500"></td>
+            <td class="px-4 py-3 font-medium text-white">${esc(ep.nama_endpoint)}</td>
+            <td class="px-4 py-3 text-gray-400 hidden md:table-cell font-mono text-xs">${esc(ep.endpoint_path)}</td>
+            <td class="px-4 py-3 text-center"><input type="number" min="1" value="100" class="cu-quota w-20 bg-gray-700 border border-gray-600 rounded px-2 py-1.5 text-white text-center text-sm" disabled></td>
+            <td class="px-4 py-3 text-center">
+              <select class="cu-reset bg-gray-700 border border-gray-600 rounded px-2 py-1.5 text-white text-sm" disabled>
+                <option value="daily">Daily</option>
+                <option value="fixed">Fixed</option>
+              </select>
+            </td>
+          </tr>
+        `).join('');
+
+        document.querySelectorAll('.cu-checkbox').forEach(cb => {
+          cb.addEventListener('change', function() {
+            const row = this.closest('tr');
+            row.querySelectorAll('.cu-quota, .cu-reset').forEach(inp => inp.disabled = !this.checked);
+          });
+        });
+
+        document.getElementById('cu-select-all').addEventListener('change', function() {
+          document.querySelectorAll('.cu-checkbox').forEach(cb => {
+            cb.checked = this.checked;
+            cb.dispatchEvent(new Event('change'));
+          });
+        });
+      } catch(e) { toast('Gagal load endpoints', false); }
+    }
+
+    // ── Create User Modal ──────────────────────────────────────────────────
+    function showCreateUserModal() {
+      document.getElementById('cu-username').value = '';
+      document.getElementById('cu-expired').value = '';
+      document.getElementById('cu-error').classList.add('hidden');
+      document.querySelectorAll('.cu-checkbox').forEach(cb => { cb.checked = false; cb.dispatchEvent(new Event('change')); });
+      document.getElementById('cu-select-all').checked = false;
+      document.getElementById('cu-modal').classList.remove('hidden');
+    }
+
+    function closeCuModal() { document.getElementById('cu-modal').classList.add('hidden'); }
+
+    document.getElementById('cu-btn-submit').addEventListener('click', async function() {
+      const username = document.getElementById('cu-username').value.trim();
+      const expired_at = document.getElementById('cu-expired').value;
+      if (!username) { toast('Username wajib diisi', false); return; }
+      if (!expired_at) { toast('Expiration Date wajib diisi', false); return; }
+
+      const configs = [];
+      document.querySelectorAll('.cu-checkbox:checked').forEach(cb => {
+        const row = cb.closest('tr');
+        configs.push({
+          endpoint_id: parseInt(row.dataset.id),
+          quota_limit: parseInt(row.querySelector('.cu-quota').value) || 1,
+          reset_type: row.querySelector('.cu-reset').value
+        });
+      });
+      if (!configs.length) { toast('Pilih minimal satu endpoint', false); return; }
+
+      this.disabled = true; this.textContent = '⏳ Processing...';
+      try {
+        const data = await api('POST', '/admin/manage/users', { username, expired_at, configs });
+        closeCuModal();
+        document.getElementById('cu-apikey-display').textContent = data.api_key;
+        document.getElementById('cu-apikey-modal').classList.remove('hidden');
+        document.getElementById('cu-copy-fb').classList.add('hidden');
+        toast('User ' + username + ' created!');
+        loadUsers();
+      } catch(e) { toast(e.message, false); }
+      finally { this.disabled = false; this.textContent = '🚀 Create User'; }
+    });
+
+    function closeCuApiKeyModal() {
+      document.getElementById('cu-apikey-modal').classList.add('hidden');
+    }
+
+    async function copyCuApiKey() {
+      const key = document.getElementById('cu-apikey-display').textContent;
+      try { await navigator.clipboard.writeText(key); } catch { document.execCommand('copy'); }
+      document.getElementById('cu-copy-fb').classList.remove('hidden');
+      setTimeout(() => document.getElementById('cu-copy-fb').classList.add('hidden'), 2500);
+    }
+
+    // ── Tab: Manage Users ────────────────────────────────────────────────────
+    async function loadUsers() {
+      try {
+        const users = await api('GET', '/admin/manage/users');
+        const tbody = document.getElementById('u-table-body');
+        const empty = document.getElementById('u-empty');
+
+        if (!users.length) { tbody.innerHTML = ''; empty.classList.remove('hidden'); return; }
+        empty.classList.add('hidden');
+
+        tbody.innerHTML = users.map(u => `
+          <tr class="hover:bg-gray-750">
+            <td class="px-4 py-3 text-gray-400">${u.id}</td>
+            <td class="px-4 py-3 font-medium text-white">${esc(u.username)}</td>
+            <td class="px-4 py-3"><code class="text-cyan-300 text-xs">${esc(shortKey(u.api_key))}</code></td>
+            <td class="px-4 py-3 ${u.expired_at < today() ? 'text-red-400' : 'text-green-400'}">${esc(u.expired_at)}</td>
+            <td class="px-4 py-3 text-center text-gray-300">${u.configs?.length || 0}</td>
+            <td class="px-4 py-3 text-center">
+              <button onclick="openUEdit(${u.id})" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition mr-1">✏️ Edit</button>
+              <button onclick="quickDelUser(${u.id},'${esc(u.username)}')" class="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded text-xs transition">🗑️</button>
+            </td>
+          </tr>
+        `).join('');
+      } catch(e) { toast('Gagal load users', false); }
+    }
+
+    function today() { return new Date().toISOString().slice(0,10); }
+
+    // ── User Edit Modal ────────────────────────────────────────────────────
+    async function openUEdit(id) {
+      editingUserId = id;
+      try {
+        const user = await api('GET', '/admin/manage/users/' + id);
+        document.getElementById('u-edit-username').value = user.username;
+        document.getElementById('u-edit-expired').value = user.expired_at;
+        document.getElementById('u-edit-apikey').textContent = user.api_key;
+        document.getElementById('u-edit-fb').classList.add('hidden');
+
+        const list = document.getElementById('u-config-list');
+        if (!user.configs || !user.configs.length) {
+          list.innerHTML = '<p class="text-gray-500 text-sm">No endpoint configs.</p>';
+        } else {
+          list.innerHTML = user.configs.map(c => `
+            <div class="flex items-center justify-between bg-gray-900 rounded-lg px-4 py-2 border border-gray-700">
+              <div>
+                <span class="text-white font-medium text-sm">${esc(c.nama_endpoint)}</span>
+                <span class="text-gray-400 text-xs ml-2">${esc(c.endpoint_path)}</span>
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-gray-400">Quota: <input type="number" value="${c.quota_limit}" min="1" class="cfg-quota w-16 bg-gray-700 border border-gray-600 rounded px-1 py-0.5 text-white text-center" data-cfg-id="${c.config_id}"></span>
+                <select class="cfg-reset bg-gray-700 border border-gray-600 rounded px-1 py-0.5 text-white" data-cfg-id="${c.config_id}">
+                  <option value="daily" ${c.reset_type==='daily'?'selected':''}>Daily</option>
+                  <option value="fixed" ${c.reset_type==='fixed'?'selected':''}>Fixed</option>
+                </select>
+                <span class="text-gray-500">Used: ${c.quota_used}</span>
+                <button onclick="saveConfig(${c.config_id})" class="text-cyan-400 hover:text-cyan-300" title="Save">💾</button>
+                <button onclick="resetConfig(${c.config_id})" class="text-yellow-400 hover:text-yellow-300" title="Reset">🔄</button>
+                <button onclick="delConfig(${c.config_id})" class="text-red-400 hover:text-red-300" title="Delete">✕</button>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        const sel = document.getElementById('u-ac-endpoint');
+        const eps = await api('GET', '/admin/endpoints');
+        sel.innerHTML = eps.map(ep => `<option value="${ep.id}">${esc(ep.nama_endpoint)} — ${esc(ep.endpoint_path)}</option>`).join('');
+
+        document.getElementById('u-modal').classList.remove('hidden');
+      } catch(e) { toast(e.message, false); }
+    }
+
+    function closeUModal() { document.getElementById('u-modal').classList.add('hidden'); editingUserId = null; }
+
+    async function saveUEdit() {
+      const username = document.getElementById('u-edit-username').value.trim();
+      const expired_at = document.getElementById('u-edit-expired').value;
+      if (!username || !expired_at) { toast('Fill all fields', false); return; }
+      try {
+        await api('PUT', '/admin/manage/users/' + editingUserId, { username, expired_at });
+        toast('User updated');
+        closeUModal();
+        loadUsers();
+      } catch(e) { toast(e.message, false); }
+    }
+
+    async function regenerateKey() {
+      if (!confirm('Regenerate API key? Old key will stop working.')) return;
+      try {
+        const data = await api('POST', '/admin/manage/users/' + editingUserId + '/regenerate-key');
+        alert('New API Key:\n\n' + data.api_key + '\n\nCopy this now!');
+        closeUModal();
+        loadUsers();
+      } catch(e) { toast(e.message, false); }
+    }
+
+    async function deleteU() {
+      if (!confirm('Delete this user and all configs?')) return;
+      try {
+        await api('DELETE', '/admin/manage/users/' + editingUserId);
+        toast('User deleted');
+        closeUModal();
+        loadUsers();
+      } catch(e) { toast(e.message, false); }
+    }
+
+    async function quickDelUser(id, name) {
+      if (!confirm('Delete user "' + name + '"?')) return;
+      try { await api('DELETE', '/admin/manage/users/' + id); toast('User deleted'); loadUsers(); }
+      catch(e) { toast(e.message, false); }
+    }
+
+    async function saveConfig(cfgId) {
+      const quota = document.querySelector(`.cfg-quota[data-cfg-id="${cfgId}"]`).value;
+      const reset = document.querySelector(`.cfg-reset[data-cfg-id="${cfgId}"]`).value;
+      try {
+        await api('PUT', '/admin/manage/users/' + editingUserId + '/configs/' + cfgId, { quota_limit: parseInt(quota), reset_type: reset });
+        toast('Config saved');
+        openUEdit(editingUserId);
+      } catch(e) { toast(e.message, false); }
+    }
+
+    async function resetConfig(cfgId) {
+      try {
+        await api('POST', '/admin/manage/users/' + editingUserId + '/configs/' + cfgId + '/reset');
+        toast('Quota reset');
+        openUEdit(editingUserId);
+      } catch(e) { toast(e.message, false); }
+    }
+
+    async function delConfig(cfgId) {
+      if (!confirm('Remove this config?')) return;
+      try {
+        await api('DELETE', '/admin/manage/users/' + editingUserId + '/configs/' + cfgId);
+        toast('Config removed');
+        openUEdit(editingUserId);
+      } catch(e) { toast(e.message, false); }
+    }
+
+    function showAddConfigForm() {
+      document.getElementById('u-add-config-form').classList.toggle('hidden');
+    }
+
+    async function addConfig() {
+      const endpoint_id = parseInt(document.getElementById('u-ac-endpoint').value);
+      const quota_limit = parseInt(document.getElementById('u-ac-quota').value) || 1;
+      const reset_type = document.getElementById('u-ac-reset').value;
+      try {
+        await api('POST', '/admin/manage/users/' + editingUserId + '/configs', { endpoint_id, quota_limit, reset_type });
+        toast('Config added');
+        document.getElementById('u-add-config-form').classList.add('hidden');
+        openUEdit(editingUserId);
+      } catch(e) { toast(e.message, false); }
+    }
+
+    // ── Tab: Manage Endpoints ────────────────────────────────────────────────
+    
+    function maskUrl(url) {
+        const u = new URL(url);
+    
+        const parts = u.hostname.split(".");
+    
+        const masked = parts.map((part, index) => {
+            // TLD (id, com, net, dll) jangan diubah
+            if (index === parts.length - 1) {
+                return part;
+            }
+    
+            // Jika panjang <= 2, tampilkan apa adanya
+            if (part.length <= 2) {
+                return part;
+            }
+    
+            // Tampilkan 2 huruf pertama
+            return part.slice(0, 2) + "*".repeat(part.length - 2);
+        });
+    
+        return `${u.protocol}//${masked.join(".")}${u.pathname}${u.search}${u.hash}`;
+    }
+    async function loadEndpointsList() {
+      try {
+        const eps = await api('GET', '/admin/manage/endpoints');
+        const tbody = document.getElementById('e-table-body');
+        const empty = document.getElementById('e-empty');
+        if (!eps.length) { tbody.innerHTML = ''; empty.classList.remove('hidden'); return; }
+        empty.classList.add('hidden');
+
+        tbody.innerHTML = eps.map(ep => `
+          <tr class="hover:bg-gray-750">
+            <td class="px-4 py-3 text-gray-400">${ep.id}</td>
+            <td class="px-4 py-3 font-medium text-white">${esc(ep.nama_endpoint)}</td>
+            
+            <td class="px-4 py-3 font-mono text-xs text-cyan-300">${esc(ep.endpoint_path)}</td>
+            <td class="px-4 py-3 text-gray-400 text-xs max-w-xs truncate">${esc(stripHtml(ep.deskripsi || ''))}</td>
+            <td class="px-4 py-3 text-center">
+              <button onclick="openEEdit(${ep.id})" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition">✏️</button>
+            </td>
+          </tr>
+        `).join('');
+      } catch(e) { toast('Gagal load endpoints', false); }
+    }
+
+    function stripHtml(html) {
+      const d = document.createElement('div');
+      d.innerHTML = html;
+      return d.textContent || d.innerText || '';
+    }
+
+    // ── Endpoint Edit/Create Modal ──────────────────────────────────────────
+    function showAddEndpoint() {
+      editingEndpointId = null;
+      document.getElementById('e-modal-title').textContent = '➕ New Endpoint';
+      document.getElementById('e-edit-name').value = '';
+      document.getElementById('e-edit-base').value = '';
+      document.getElementById('e-edit-path').value = '';
+      document.getElementById('e-delete-btn').classList.add('hidden');
+      document.getElementById('e-edit-fb').classList.add('hidden');
+      quillEditor.setText('');
+      document.getElementById('e-modal').classList.remove('hidden');
+      setTimeout(() => quillEditor.focus(), 100);
+    }
+
+    function openEEdit(id) {
+      editingEndpointId = id;
+      document.getElementById('e-modal-title').textContent = '✏️ Edit Endpoint';
+      document.getElementById('e-delete-btn').classList.remove('hidden');
+      document.getElementById('e-edit-fb').classList.add('hidden');
+      api('GET', '/admin/manage/endpoints').then(eps => {
+        const ep = eps.find(e => e.id === id);
+        if (!ep) return;
+        document.getElementById('e-edit-name').value = ep.nama_endpoint;
+        document.getElementById('e-edit-base').value = ep.target_url;
+        document.getElementById('e-edit-path').value = ep.endpoint_path;
+        quillEditor.root.innerHTML = ep.deskripsi || '';
+        document.getElementById('e-modal').classList.remove('hidden');
+      });
+    }
+
+    function closeEModal() { document.getElementById('e-modal').classList.add('hidden'); editingEndpointId = null; }
+
+    async function saveEEdit() {
+      const data = {
+        nama_endpoint: document.getElementById('e-edit-name').value.trim(),
+        target_url: document.getElementById('e-edit-base').value.trim(),
+        endpoint_path: document.getElementById('e-edit-path').value.trim(),
+        deskripsi: quillEditor.root.innerHTML
+      };
+      if (!data.nama_endpoint || !data.target_url || !data.endpoint_path) {
+        toast('Fill required fields', false); return;
+      }
+      try {
+        if (editingEndpointId) {
+          await api('PUT', '/admin/manage/endpoints/' + editingEndpointId, data);
+          toast('Endpoint updated');
+        } else {
+          await api('POST', '/admin/manage/endpoints', data);
+          toast('Endpoint created');
+        }
+        closeEModal();
+        loadEndpointsList();
+        loadEndpoints();
+      } catch(e) { toast(e.message, false); }
+    }
+
+    async function deleteEEdit() {
+      if (!editingEndpointId || !confirm('Delete this endpoint?')) return;
+      try {
+        await api('DELETE', '/admin/manage/endpoints/' + editingEndpointId);
+        toast('Endpoint deleted');
+        closeEModal();
+        loadEndpointsList();
+        loadEndpoints();
+      } catch(e) { toast(e.message, false); }
+    }
+
+    // ── Tab: Settings ────────────────────────────────────────────────────────
+    async function changePassword() {
+      const cur = document.getElementById('s-cur-pw').value;
+      const nw = document.getElementById('s-new-pw').value;
+      if (!cur || !nw) { toast('Fill both fields', false); return; }
+      try {
+        await api('PUT', '/admin/change-password', { current_password: cur, new_password: nw });
+        toast('Password changed!');
+        document.getElementById('s-cur-pw').value = '';
+        document.getElementById('s-new-pw').value = '';
+      } catch(e) { toast(e.message, false); }
+    }
+
+    // ── Init Quill ───────────────────────────────────────────────────────────
+    document.addEventListener('DOMContentLoaded', () => {
+      quillEditor = new Quill('#e-desc-editor', {
+        theme: 'snow',
+        placeholder: 'Tulis deskripsi endpoint...',
+        modules: {
+          toolbar: [
+            ['bold', 'italic', 'underline', 'strike'],
+            [{ list: 'ordered' }, { list: 'bullet' }],
+            ['link', 'clean']
+          ]
+        }
+      });
+    });
+
+    // ── Esc key ──────────────────────────────────────────────────────────────
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeCuModal();
+        closeCuApiKeyModal();
+        closeUModal();
+        closeEModal();
+      }
+    });
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+    function esc(str) {
+      const d = document.createElement('div');
+      d.textContent = str || '';
+      return d.innerHTML;
+    }
+
+    function shortKey(key) {
+      if (!key || key.length < 16) return key || '';
+      return key.slice(0, 8) + '...' + key.slice(-4);
+    }
+  </script>
+</body>
+</html>
